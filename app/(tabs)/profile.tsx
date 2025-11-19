@@ -1,7 +1,14 @@
 import { Picker } from "@react-native-picker/picker";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import * as Progress from "react-native-progress";
 
 export default function ProfileScreen() {
@@ -13,6 +20,10 @@ export default function ProfileScreen() {
       ? profile.titles[0].id
       : null
   );
+  const [projectTab, setProjectTab] = useState<"pool" | "core">("core");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "validated" | "failed" | "progress"
+  >("all");
 
   if (!user || (Array.isArray(user) && user.length === 0)) {
     return (
@@ -21,6 +32,39 @@ export default function ProfileScreen() {
       </View>
     );
   }
+
+  // Filter projects by cursus
+  const poolProjects = profile.projects_users.filter(
+    (item: any) =>
+      item.project.parent_id === null && item.cursus_ids.includes(9)
+  );
+  const coreProjects = profile.projects_users.filter((item: any) =>
+    item.cursus_ids.includes(21)
+  );
+
+  const projectsByCursus = projectTab === "pool" ? poolProjects : coreProjects;
+
+  // Apply status filter
+  const displayedProjects = projectsByCursus.filter((item: any) => {
+    if (statusFilter === "all") return true;
+    if (statusFilter === "validated")
+      return item.status === "finished" && item["validated?"];
+    if (statusFilter === "failed")
+      return item.status === "finished" && !item["validated?"];
+    if (statusFilter === "progress") return item.status !== "finished";
+    return true;
+  });
+
+  // Count projects by status
+  const validatedCount = projectsByCursus.filter(
+    (item: any) => item.status === "finished" && item["validated?"]
+  ).length;
+  const failedCount = projectsByCursus.filter(
+    (item: any) => item.status === "finished" && !item["validated?"]
+  ).length;
+  const progressCount = projectsByCursus.filter(
+    (item: any) => item.status !== "finished"
+  ).length;
 
   return (
     <ScrollView contentContainerStyle={styles.scrollContainer}>
@@ -32,20 +76,12 @@ export default function ProfileScreen() {
           style={styles.avatar}
         />
         <Text style={styles.displayName}>{profile.displayname}</Text>
-        {/* Title selector */}
         {profile.titles && profile.titles.length > 0 && (
-          <View style={{ marginVertical: 8, width: 220 }}>
+          <View style={styles.pickerContainer}>
             <Picker
               selectedValue={selectedTitle}
               onValueChange={(itemValue: any) => setSelectedTitle(itemValue)}
-              style={{
-                paddingVertical: 8,
-                paddingHorizontal: 4,
-                color: "#00BABC",
-                borderColor: "#00BABC",
-                borderWidth: 1,
-                borderRadius: 8,
-              }}
+              style={styles.picker}
             >
               {profile.titles.map((title: any) => (
                 <Picker.Item
@@ -65,15 +101,15 @@ export default function ProfileScreen() {
 
       <View style={styles.infoRow}>
         <View style={styles.infoCard}>
-          <Text style={styles.infoLabel}>Wallet</Text>
+          <Text style={styles.infoLabel}>💰 Wallet</Text>
           <Text style={styles.infoValue}>{profile.wallet}</Text>
         </View>
         <View style={styles.infoCard}>
-          <Text style={styles.infoLabel}>Eval-Point</Text>
+          <Text style={styles.infoLabel}>⭐ Points</Text>
           <Text style={styles.infoValue}>{profile.correction_point}</Text>
         </View>
         <View style={styles.infoCard}>
-          <Text style={styles.infoLabel}>Level</Text>
+          <Text style={styles.infoLabel}>📈 Level</Text>
           <Text style={styles.infoValue}>
             {profile.cursus_users[1]?.level?.toFixed(2) ||
               profile.cursus_users[0]?.level?.toFixed(2)}
@@ -82,7 +118,7 @@ export default function ProfileScreen() {
       </View>
 
       <View style={styles.sectionBox}>
-        <Text style={styles.sectionTitle}>Cursus</Text>
+        <Text style={styles.sectionTitle}>🎓 Cursus</Text>
         {profile.cursus_users.map((cursus: any, idx: number) => (
           <View key={idx} style={styles.cursusCard}>
             <Text style={styles.cursusName}>
@@ -112,49 +148,128 @@ export default function ProfileScreen() {
       </View>
 
       <View style={styles.sectionBox}>
-        <Text style={styles.sectionTitle}>Projects</Text>
-        {profile.projects_users.map((item: any, idx: number) => (
-          <View key={idx} style={styles.projectCard}>
-            <Text style={styles.projectName}>{item.project.name}</Text>
-            <Text style={styles.projectStatus}>
-              {item.status === "finished"
-                ? item["validated?"]
-                  ? "✅"
-                  : "❌"
-                : "⏳"}{" "}
-              {item.status}
-            </Text>
-            <Text style={styles.projectMark}>
-              Mark: {item.final_mark ?? "N/A"}
-            </Text>
-          </View>
-        ))}
-      </View>
+        <Text style={styles.sectionTitle}>📁 Projects</Text>
 
-      {/* {profile.achievements?.length > 0 && (
-        <View style={styles.sectionBox}>
-          <Text style={styles.sectionTitle}>Achievements</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ marginVertical: 10 }}
+        {/* Cursus tab selector */}
+        <View style={styles.tabContainer}>
+          <TouchableOpacity
+            style={[styles.tab, projectTab === "core" && styles.activeTab]}
+            onPress={() => setProjectTab("core")}
           >
-            {profile.achievements.map((ach: any, idx: number) => (
-              <View key={idx} style={styles.achievementCard}>
-                <Image
-                  source={{ uri: `https://api.intra.42.fr/v2/${ach.image}` }}
-                  style={styles.achievementIcon}
-                  defaultSource={require("../../assets/images/icon.png")}
-                  onError={(e) =>
-                    console.log("Image load error:", e.nativeEvent.error)
-                  }
-                />
-                <Text style={styles.achievementName}>{ach.name}</Text>
-              </View>
-            ))}
-          </ScrollView>
+            <Text
+              style={[
+                styles.tabText,
+                projectTab === "core" && styles.activeTabText,
+              ]}
+            >
+              Common Core ({coreProjects.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tab, projectTab === "pool" && styles.activeTab]}
+            onPress={() => setProjectTab("pool")}
+          >
+            <Text
+              style={[
+                styles.tabText,
+                projectTab === "pool" && styles.activeTabText,
+              ]}
+            >
+              Pool ({poolProjects.length})
+            </Text>
+          </TouchableOpacity>
         </View>
-      )} */}
+
+        {/* Status filter */}
+        <View style={styles.statusFilterContainer}>
+          <TouchableOpacity
+            style={[
+              styles.filterButton,
+              statusFilter === "all" && styles.activeFilterButton,
+            ]}
+            onPress={() => setStatusFilter("all")}
+          >
+            <Text
+              style={[
+                styles.filterText,
+                statusFilter === "all" && styles.activeFilterText,
+              ]}
+            >
+              All ({projectsByCursus.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.filterButton,
+              statusFilter === "validated" && styles.activeFilterButton,
+            ]}
+            onPress={() => setStatusFilter("validated")}
+          >
+            <Text
+              style={[
+                styles.filterText,
+                statusFilter === "validated" && styles.activeFilterText,
+              ]}
+            >
+              ✅ Validated ({validatedCount})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.filterButton,
+              statusFilter === "failed" && styles.activeFilterButton,
+            ]}
+            onPress={() => setStatusFilter("failed")}
+          >
+            <Text
+              style={[
+                styles.filterText,
+                statusFilter === "failed" && styles.activeFilterText,
+              ]}
+            >
+              ❌ Failed ({failedCount})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.filterButton,
+              statusFilter === "progress" && styles.activeFilterButton,
+            ]}
+            onPress={() => setStatusFilter("progress")}
+          >
+            <Text
+              style={[
+                styles.filterText,
+                statusFilter === "progress" && styles.activeFilterText,
+              ]}
+            >
+              ⏳ In Progress ({progressCount})
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Projects list */}
+        {displayedProjects.length > 0 ? (
+          displayedProjects.map((item: any, idx: number) => (
+            <View key={idx} style={styles.projectCard}>
+              <Text style={styles.projectName}>{item.project.name}</Text>
+              <Text style={styles.projectStatus}>
+                {item.status === "finished"
+                  ? item["validated?"]
+                    ? "✅"
+                    : "❌"
+                  : "⏳"}{" "}
+                {item.status}
+              </Text>
+              <Text style={styles.projectMark}>
+                Mark: {item.final_mark ?? "N/A"}
+              </Text>
+            </View>
+          ))
+        ) : (
+          <Text style={styles.emptyText}>No projects found</Text>
+        )}
+      </View>
     </ScrollView>
   );
 }
@@ -200,15 +315,68 @@ const styles = StyleSheet.create({
   infoValue: { fontSize: 22, fontWeight: "bold", color: "#222" },
   sectionBox: {
     marginBottom: 24,
-    // Remove width: '100%' to allow horizontal scrolling if needed
-    // width: '100%',
-    // Optionally, set minWidth: 300 or similar if you want a minimum width
   },
   sectionTitle: {
     fontSize: 22,
     fontWeight: "bold",
     color: "#222",
     marginBottom: 12,
+  },
+  tabContainer: {
+    flexDirection: "row",
+    marginBottom: 16,
+    backgroundColor: "#e9ecef",
+    borderRadius: 12,
+    padding: 4,
+  },
+  tab: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: "center",
+    borderRadius: 10,
+  },
+  activeTab: {
+    backgroundColor: "#00BABC",
+  },
+  tabText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#666",
+  },
+  activeTabText: {
+    color: "#fff",
+  },
+  statusFilterContainer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 16,
+  },
+  filterButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    backgroundColor: "#e9ecef",
+    borderWidth: 1,
+    borderColor: "#dee2e6",
+  },
+  activeFilterButton: {
+    backgroundColor: "#00BABC",
+    borderColor: "#00BABC",
+  },
+  filterText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#666",
+  },
+  activeFilterText: {
+    color: "#fff",
+  },
+  emptyText: {
+    textAlign: "center",
+    color: "#888",
+    fontSize: 16,
+    marginVertical: 20,
   },
   cursusCard: {
     backgroundColor: "#fff",
@@ -247,4 +415,16 @@ const styles = StyleSheet.create({
   achievementCard: { alignItems: "center", marginRight: 16, width: 80 },
   achievementIcon: { width: 48, height: 48, marginBottom: 4 },
   achievementName: { fontSize: 12, textAlign: "center", color: "#333" },
+  pickerContainer: {
+    marginVertical: 8,
+    width: 220,
+    borderWidth: 2,
+    borderColor: "#00BABC",
+    borderRadius: 10,
+    backgroundColor: "#fff",
+    overflow: "hidden",
+  },
+  picker: {
+    color: "#00BABC",
+  },
 });
